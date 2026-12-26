@@ -1,31 +1,47 @@
-# CraftMC resource pack generator
+# CraftMC
 
-Generate deterministic Minecraft Java resource packs (pack formats 97–104, including Java 26.4.1) with Python 3.10 or later:
+![CraftMC — Colorful worlds. Crafted pixel by pixel.](assets/readme-hero-titled.webp)
+
+**Bright, readable pixel-art terrain for Minecraft Java.** CraftMC builds colorful resource packs with crisp block textures designed to feel at home in lush landscapes and dramatic terrain.
+
+## Packs
+
+- **Lively Landscapes** — a coordinated set of block textures with grass and foliage colors for biome-aware greenery.
+- **Tools** — matching swords, pickaxes, axes, shovels, hoes, and spears across familiar Minecraft materials.
+
+Enable either pack—or both—in Minecraft's Resource Packs menu. They are separate packs, so you can choose the look you want. Each generated pack includes 32×32 and 16×16 versions, plus a labeled preview image for each size.
+
+## Build the packs locally
+
+Ready-made resource-pack ZIPs are not included in the source repository yet. Generate them on your computer (or use ZIPs from the project's Releases section when those become available).
+
+With [uv](https://docs.astral.sh/uv/), Python 3.10 or newer, and the repository checked out:
+
+```sh
+uv sync --locked
+uv run --locked python -m craftmc
+```
+
+The command generates every registered pack at 32×32 and 16×16, along with labeled previews, under `output/`. For example, the landscape ZIPs are in `output/landscape/` and the tool ZIPs are in `output/tools/`. Re-running the command replaces those generated files.
+
+Alternatively, install with Python's pip and run the generator:
 
 ```sh
 python -m pip install .
 python -m craftmc
 ```
 
-The no-argument command automatically generates every registered pack at each supported size, overwriting the ZIPs and labeled previews under `output/`:
+## Install in Minecraft
 
-```text
-output/landscape/CraftMC Lively Landscapes 32.zip
-output/landscape/CraftMC Lively Landscapes 16.zip
-output/landscape/preview-32.png
-output/landscape/preview-16.png
-output/tools/CraftMC Tools 32.zip
-output/tools/CraftMC Tools 16.zip
-output/tools/preview-32.png
-output/tools/preview-16.png
-```
+Use the generated ZIP for the pack and resolution you want. Keep it zipped, then place it in Minecraft's resource-pack folder:
 
-The landscape pack contains block textures and grass and foliage biome colormaps; the tools pack contains swords, pickaxes, axes, shovels, hoes and spears in wood, stone, copper, iron, gold, diamond and netherite. Spears use one drawing, exported in opposite orientations for Minecraft’s inventory and in-hand models. They are separate resource packs and can be enabled together. Minecraft displays the ZIP filename as its pack title, so it can be renamed freely.
+- **Windows:** `%APPDATA%\\.minecraft\\resourcepacks`
+- **macOS:** `~/Library/Application Support/minecraft/resourcepacks`
+- **Linux:** `~/.minecraft/resourcepacks`
 
-Each pack defines its own master resolution, currently 32×32 for both. The generator also produces each successive halved size down to 16×16. Previews use the same generated textures and resolution as their ZIP; transparent textures appear on a checkerboard. They show raw textures, not biome tint or shader lighting.
+Open Minecraft, go to **Options → Resource Packs**, and move the pack into the active column. You can rename the ZIP; Minecraft uses its filename as the pack title.
 
-To customize generation, edit the constants in `craftmc/__main__.py`: `SEED` (default 0), `SATURATION`, `CONTRAST`, `BRIGHTNESS`, and `NORMAL_STRENGTH` (default 1), or `OUTPUT_DIR` (default `output`). Color multipliers and normal strength must be finite and nonnegative; zero normal strength gives flat normals. Identical settings produce identical ZIPs with the same dependencies.
+## License
 
-Block `_n.png` files use LabPBR-style normals: red and green encode the tangent-space normal, blue is full ambient occlusion (255), and alpha encodes luminance-derived height. Normal-map slopes wrap across texture boundaries for seamless tiling. Transparent pixels have neutral normals and zero height; neighboring visible pixels do not use transparent RGB to compute slopes. Tools also have matching LabPBR normal and specular maps, with distinct reflectance values for heads and handles. These maps require a shader that supports LabPBR; Minecraft without such a shader uses the ordinary textures instead.
+CraftMC is free software, licensed under the [GNU General Public License v3 or later](LICENSE). Copyright © 2026 Sun Podder.
 
-The landscape pack's 256×256 grass and foliage biome colormaps tint textures and models that use biome coloring; untinted blocks are unaffected. Leaves, short and tall grass, and ferns use binary alpha (0 or 255) at both resolutions; transparent pixels use the average visible color to reduce dark mipmap fringes. Other textures, including the grass-block side overlay, can retain partially transparent edges after 16×16 resampling. The binary-alpha rule applies to color textures, not the height channel of their normal maps.

@@ -15,10 +15,16 @@ CraftMC generates Minecraft Java resource packs for formats 97–104, including 
 
 Use `.agents/skills/generate-block-texture/SKILL.md` for block texture changes and `.agents/skills/create-resource-pack/SKILL.md` for new packs. Source generators are authoritative; ZIPs and previews are generated artifacts. Do not hand-edit generated images.
 
-## Generation
+## Generation and output conventions
 
-```sh
-uv run python -m craftmc
-```
+Run `uv run python -m craftmc` to generate every registered pack. The command overwrites ZIPs and `preview-{size}.png` files under `output/<pack>/`. Both current packs produce 32×32 and 16×16 outputs; 16×16 assets derive from their 32×32 masters. Minecraft displays the ZIP filename as its pack title. ZIP reproducibility is intended for identical settings and dependencies, not promised across dependency versions. Keep normal maps and previews derived from the same generated source textures; do not duplicate generation logic. Verify changes with focused artifact checks and visual inspection; note when Minecraft or shaders were not tested in-game.
 
-This overwrites the generated ZIPs and `preview-{size}.png` files under `output/<pack>/`. Both current packs produce 32×32 and 16×16 outputs; the 16×16 assets are derived from their 32×32 masters. Minecraft displays the ZIP filename as its pack title, so users can rename it freely. ZIP reproducibility is intended for identical settings and dependencies, not promised across dependency versions. Keep normal maps and previews derived from the same generated source textures; do not duplicate generation logic. Verify changes with focused artifact checks and visual inspection; note when Minecraft or the shaders were not actually tested.
+The generation settings (`SEED`, `SATURATION`, `CONTRAST`, `BRIGHTNESS`, `NORMAL_STRENGTH`, `OUTPUT_DIR`) live as constants in `craftmc/__main__.py`; the CLI does not expose arguments. Color multipliers and normal strength must be finite and nonnegative; zero normal strength gives flat normals.
+
+Block `_n.png` files use LabPBR-style normals: red and green encode the tangent-space normal, blue is full ambient occlusion (255), and alpha encodes luminance-derived height. Normal-map slopes wrap across texture boundaries for seamless tiling. Transparent pixels have neutral normals and zero height; neighboring visible pixels do not use transparent RGB to compute slopes. Tools also have matching LabPBR normal and specular maps, with distinct reflectance values for heads and handles. These maps require a shader that supports LabPBR; Minecraft without such a shader uses the ordinary textures instead.
+
+The landscape pack's 256×256 grass and foliage biome colormaps tint textures and models that use biome coloring; untinted blocks are unaffected. Leaves, short and tall grass, and ferns use binary alpha (0 or 255) at both resolutions; transparent pixels use the average visible color to reduce dark mipmap fringes. Other textures, including the grass-block side overlay, can retain partially transparent edges after 16×16 resampling. The binary-alpha rule applies to color textures, not the height channel of their normal maps.
+
+## User-facing documentation
+
+Keep `README.md` oriented toward Minecraft players: pack contents, installation, visual expectations, and concise generation entry point. Put generator architecture, invariants, and contributor procedures here or in the relevant skill files, not in the README.

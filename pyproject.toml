@@ -1,11 +1,13 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "craftmc-icons"
 version = "1.0.0"
 description = "Deterministic Minecraft Java resource pack generator"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
 requires-python = ">=3.10"
 dependencies = ["Pillow>=9.1", "numpy>=1.23"]
 
