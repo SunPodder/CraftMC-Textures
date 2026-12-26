@@ -35,6 +35,10 @@ def _flecks(image: Image.Image, rng: np.random.Generator, colors: list[tuple[int
 
 
 def _stone(rng: np.random.Generator, base: tuple[int, int, int], dark: tuple[int, int, int], light: tuple[int, int, int], kind: str) -> Image.Image:
+    # Slightly lower the broad mid-tone field while retaining each rock's tint.
+    base = tuple(round(channel * 0.85) for channel in base)
+    dark = tuple(round(channel * 0.88) for channel in dark)
+    light = tuple(round(channel * 0.94) for channel in light)
     image = _surface(rng, base, 10)
     draw = ImageDraw.Draw(image)
     if kind in ("stone", "tuff", "deepslate", "deepslate_top"):
@@ -53,6 +57,51 @@ def _stone(rng: np.random.Generator, base: tuple[int, int, int], dark: tuple[int
                 length = int(rng.integers(3, 8))
                 draw.line((x, y, x + length, y - length // 2), fill=light if rng.random() < 0.5 else dark)
     return image
+
+
+def _ore(rng: np.random.Generator, base: Image.Image, colors: tuple[tuple[int, int, int], ...], crack_step: int) -> Image.Image:
+    """Draw short, crack-following mineral seams with shaded facets and sockets."""
+    pixels = np.asarray(base.convert("RGB"), dtype=np.int16).copy()
+    mineral = np.zeros((_SIZE, _SIZE), dtype=bool)
+
+    for _ in range(8):
+        # The base strata repeat at these intervals; small offsets let veins
+        # ride the broken crack rather than forming perfectly straight rows.
+        y = int(rng.integers(2, _SIZE - 2))
+        y = 2 + ((y - 2) // crack_step) * crack_step + int(rng.integers(-1, 2))
+        x = int(rng.integers(2, _SIZE - 9))
+        length = int(rng.integers(3, 9))
+        path: list[tuple[int, int]] = []
+        for index in range(length):
+            x += int(rng.integers(1, 3)) if index else 0
+            y += int(rng.integers(-1, 2))
+            if 1 <= x < _SIZE - 1 and 1 <= y < _SIZE - 1:
+                path.append((x, y))
+                # A sparse shoulder gives the vein a broken, jagged width.
+                if rng.random() < 0.42:
+                    path.append((x, y + int(rng.choice((-1, 1)))) )
+
+        for index, (px, py) in enumerate(path):
+            # Light catches the upper-left edge; the lower-right edge recedes.
+            if index == 0 or (py <= y and rng.random() < 0.45):
+                color = colors[-1]
+            elif index == len(path) - 1 or rng.random() < 0.28:
+                color = colors[0]
+            else:
+                color = colors[min(1, len(colors) - 1)]
+            pixels[py, px] = color
+            mineral[py, px] = True
+
+    # Shade only the one-pixel host-rock rim adjacent to the mineral. The
+    # mineral pixels themselves remain untouched; no black outline is drawn.
+    rim = np.zeros_like(mineral)
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+            if dx or dy:
+                rim |= np.roll(np.roll(mineral, dy, axis=0), dx, axis=1)
+    rim &= ~mineral
+    pixels[rim] = np.rint(pixels[rim] * 0.75).astype(np.int16)
+    return Image.fromarray(np.uint8(np.clip(pixels, 18, 255)), "RGB")
 
 
 def _cobble(rng: np.random.Generator) -> Image.Image:
@@ -321,6 +370,22 @@ def generate_blocks(seed: int, saturation: float, contrast: float, brightness: f
     for name, (base, dark, light) in stones.items():
         result[name] = _stone(_rng(seed, name), base, dark, light, name)
     result["cobblestone"] = _cobble(_rng(seed, "cobblestone"))
+
+    ore_colors = {
+        "coal": ((37, 39, 43), (67, 70, 76), (101, 105, 112)),
+        "iron": ((224, 183, 137), (245, 218, 177), (255, 235, 203)),
+        "copper": ((213, 111, 64), (239, 147, 82), (255, 190, 111)),
+        "gold": ((255, 190, 37), (255, 218, 75), (255, 239, 132)),
+        "redstone": ((224, 44, 49), (255, 67, 66), (255, 137, 109)),
+        "lapis": ((47, 91, 215), (68, 126, 245), (126, 171, 255)),
+        "emerald": ((38, 190, 104), (63, 231, 132), (149, 255, 179)),
+        "diamond": ((40, 197, 205), (84, 231, 226), (167, 255, 242)),
+    }
+    for ore, colors in ore_colors.items():
+        result[f"{ore}_ore"] = _ore(_rng(seed, f"{ore}_ore"), result["stone"], colors, 7)
+        result[f"deepslate_{ore}_ore"] = _ore(
+            _rng(seed, f"deepslate_{ore}_ore"), result["deepslate"], colors, 5
+        )
 
     earth = {
         "dirt": ((121, 86, 60), (91, 61, 43), (148, 107, 74)),

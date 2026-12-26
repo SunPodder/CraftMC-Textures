@@ -19,17 +19,10 @@ Register each required texture basename in the dictionary inside `generate_block
 
 ## 3. Pack, normal maps, and preview
 
-Registration in `generate_blocks` automatically includes each texture in both the ZIP and the labeled preview. `write_pack` resamples the 32×32 master to the requested 16×16 or 32×32 size, then derives a matching `<name>_n.png` using `normal_map`; don't add a separate hard-coded normal or preview list. Normal-map channels are R/G tangent-space normals, B=255 (full AO), and A=luminance-derived height; transparent source pixels are neutral with zero height. `--normal-strength` controls the slope. If the material needs a genuinely different height model, update the shared pipeline deliberately and preserve these conventions rather than silently bypassing it.
+Registration in `generate_blocks` automatically includes each texture in the landscape ZIPs and labeled previews. `write_pack` in `craftmc/packaging.py` resamples the 32×32 master to each output size, then derives a matching `<name>_n.png` using `normal_map`; don't add a separate hard-coded normal or preview list. Normal-map channels are R/G tangent-space normals, B=255 (full AO), and A=luminance-derived height; transparent source pixels are neutral with zero height. `NORMAL_STRENGTH` in `craftmc/__main__.py` controls the slope. If the material needs a genuinely different height model, update the shared pipeline deliberately and preserve these conventions rather than silently bypassing it.
 
-## 4. Verify the resulting artifacts
+## 4. Generate and inspect artifacts
 
-Generate both resolutions and a preview, without overwriting the user's existing files:
+Run `uv run python -m craftmc` to regenerate all registered packs and previews under `output/<pack>/`. The landscape artifacts are `output/landscape/CraftMC Lively Landscapes {32,16}.zip` and `output/landscape/preview-{32,16}.png`. Configure seed and other settings in `craftmc/__main__.py` when needed; restore intended settings after a temporary change.
 
-```sh
-uv run python -m craftmc /tmp/craftmc-check-32.zip --seed 42 --preview /tmp/craftmc-check.png
-uv run python -m craftmc /tmp/craftmc-check-16.zip --seed 42 --resolution 16
-uv run python -m craftmc /tmp/craftmc-check-repeat.zip --seed 42
-cmp /tmp/craftmc-check-32.zip /tmp/craftmc-check-repeat.zip
-```
-
-Inspect each changed texture and its `_n.png` in both ZIPs: exact names, image dimensions, appropriate alpha and tint, and normal-map channels. Inspect the contact sheet for inclusion, recognizable detail, tiling risks, and preserved pixel-art character. Also exercise any new settings and material-specific edge cases. Use an actual Minecraft scene with the relevant shader if available; otherwise explicitly report that in-game appearance and shader compatibility remain unverified. The preview shows raw textures, not Minecraft biome tint or shader lighting.
+Inspect each changed texture and its `_n.png` in both ZIPs: exact names, image dimensions, appropriate alpha and tint, and normal-map channels. Inspect both contact sheets for inclusion, recognizable detail, tiling risks, and preserved pixel-art character. Check repeatability with identical settings and dependencies, and exercise any new settings and material-specific edge cases. Use an actual Minecraft scene with the relevant shader if available; otherwise explicitly report that in-game appearance and shader compatibility remain unverified. The preview shows raw textures, not Minecraft biome tint or shader lighting.

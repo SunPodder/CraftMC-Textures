@@ -10,7 +10,5 @@ venv/
 
 build/
 dist/
+output/
 *.egg-info/
-
-*.zip
-*.png

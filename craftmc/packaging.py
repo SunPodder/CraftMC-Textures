@@ -10,7 +10,7 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 import numpy as np
 from PIL import Image, ImageDraw
 
-from .blocks import generate_blocks
+from .registry import TextureGroups, get_pack
 
 
 def _png(image: Image.Image) -> bytes:
@@ -25,12 +25,12 @@ _PLANT_CUTOUTS = frozenset({
 })
 
 
-def _resize_texture(image: Image.Image, size: int, *, name: str = "") -> Image.Image:
+def _resize_texture(image: Image.Image, size: int, *, name: str = "", cutout: bool = False) -> Image.Image:
     image = image.convert("RGBA")
     if image.size != (size, size):
         # Premultiplication prevents invisible RGB from bleeding into cutout edges.
         image = image.convert("RGBa").resize((size, size), Image.Resampling.LANCZOS).convert("RGBA")
-    if name.endswith("_leaves") or name in _PLANT_CUTOUTS:
+    if cutout or name.endswith("_leaves") or name in _PLANT_CUTOUTS:
         pixels = np.array(image)
         visible = pixels[..., 3] >= 128
         pixels[..., 3] = np.where(visible, 255, 0)
@@ -63,6 +63,18 @@ def normal_map(image: Image.Image, strength: float) -> Image.Image:
     result[..., 2] = 255
     result[..., 3] = np.where(visible, np.rint(height * 255), 0).astype(np.uint8)
     result[~visible, 0:2] = 128
+    return Image.fromarray(result, "RGBA")
+
+
+def _specular_map(image: Image.Image) -> Image.Image:
+    """Encode bright ore inclusions as reflective LabPBR material pixels."""
+    pixels = np.asarray(image.convert("RGB"), dtype=np.uint8)
+    # Saturated facet tones and bright metallic facets receive the same
+    # reflectance, including shadowed crystal faces below the bright cutoff.
+    mineral = (pixels.max(axis=2) - pixels.min(axis=2) >= 28) | (pixels.max(axis=2) >= 180)
+    result = np.zeros((*pixels.shape[:2], 4), dtype=np.uint8)
+    result[..., 0] = np.where(mineral, 230, 12).astype(np.uint8)
+    result[..., 3] = 255
     return Image.fromarray(result, "RGBA")
 
 
@@ -110,26 +122,49 @@ def _colormap(kind: str) -> Image.Image:
     return Image.fromarray(np.rint(colors).astype(np.uint8), "RGB")
 
 
-def write_pack(output: str | Path, *, seed: int = 0, saturation: float = 1.0,
-               contrast: float = 1.0, brightness: float = 1.0,
-               normal_strength: float = 1.0, resolution: int = 32) -> Path:
+def write_pack(output: str | Path, *, pack: str = "landscape", seed: int = 0,
+               saturation: float = 1.0, contrast: float = 1.0, brightness: float = 1.0,
+               normal_strength: float = 1.0, resolution: int | None = None,
+               groups: TextureGroups | None = None) -> Path:
     """Generate a byte-reproducible Java resource-pack ZIP at *output*."""
-    if resolution not in (16, 32):
-        raise ValueError("resolution must be 16 or 32")
+    definition = get_pack(pack)
+    resolution = definition.resolution(resolution)
     if not all(np.isfinite(v) and v >= 0 for v in (saturation, contrast, brightness, normal_strength)):
         raise ValueError("color adjustments and normal strength must be finite and nonnegative")
-    blocks = generate_blocks(seed, saturation, contrast, brightness)
+    if groups is None:
+        groups = definition.generate(seed, saturation, contrast, brightness, normal_strength)
     entries = {
         "pack.mcmeta": json.dumps({"pack": {"min_format": 97, "max_format": 104, "description": "CraftMC generated resource pack"}}, separators=(",", ":"), ensure_ascii=False).encode("utf-8") + b"\n",
         "pack.png": _png(_pack_icon()),
-        "assets/minecraft/textures/colormap/grass.png": _png(_colormap("grass")),
-        "assets/minecraft/textures/colormap/foliage.png": _png(_colormap("foliage")),
     }
-    for name, source in sorted(blocks.items()):
-        image = _resize_texture(source, resolution, name=name)
-        base = f"assets/minecraft/textures/block/{name}"
-        entries[f"{base}.png"] = _png(image)
-        entries[f"{base}_n.png"] = _png(normal_map(image, normal_strength))
+    if definition.colormaps:
+        for kind in ("grass", "foliage"):
+            entries[f"assets/minecraft/textures/colormap/{kind}.png"] = _png(_colormap(kind))
+    for category, textures in sorted(groups.items()):
+        for name, (source, normal, specular) in sorted(textures.items()):
+            if source.size != (definition.master_resolution, definition.master_resolution):
+                raise ValueError(f"{category}/{name} does not match the {pack} master resolution")
+            image = _resize_texture(source, resolution, name=name, cutout=category == "item")
+            if normal is None or source.size != (resolution, resolution):
+                normal = normal_map(image, normal_strength)
+            if category == "item" and specular is not None and source.size != (resolution, resolution):
+                reflectance = np.asarray(specular.getchannel("R"))
+                blade = Image.fromarray((reflectance >= 220).astype(np.uint8) * 255)
+                handle = Image.fromarray(((reflectance > 0) & (reflectance < 220)).astype(np.uint8) * 255)
+                blade_coverage = np.asarray(blade.resize((resolution, resolution), Image.Resampling.BOX))
+                handle_coverage = np.asarray(handle.resize((resolution, resolution), Image.Resampling.BOX))
+                visible = np.asarray(image.getchannel("A")) != 0
+                pixels = np.zeros((resolution, resolution, 4), dtype=np.uint8)
+                pixels[..., 0] = np.where(visible, np.where(blade_coverage >= handle_coverage, 235, 35), 0)
+                pixels[..., 3] = 255
+                specular = Image.fromarray(pixels, "RGBA")
+            if category == "block" and name.endswith("_ore") and specular is None:
+                specular = _specular_map(image)
+            base = f"assets/minecraft/textures/{category}/{name}"
+            entries[f"{base}.png"] = _png(image)
+            entries[f"{base}_n.png"] = _png(normal)
+            if specular is not None:
+                entries[f"{base}_s.png"] = _png(specular)
     output = Path(output)
     output.parent.mkdir(parents=True, exist_ok=True)
     with ZipFile(output, "w", compression=ZIP_DEFLATED, compresslevel=9) as archive:
