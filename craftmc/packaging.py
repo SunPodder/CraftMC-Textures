@@ -145,7 +145,7 @@ def write_pack(output: str | Path, *, pack: str = "landscape", seed: int = 0,
             if source.size != (definition.master_resolution, definition.master_resolution):
                 raise ValueError(f"{category}/{name} does not match the {pack} master resolution")
             image = _resize_texture(source, resolution, name=name, cutout=category == "item")
-            if normal is None or source.size != (resolution, resolution):
+            if category != "particle" and (normal is None or source.size != (resolution, resolution)):
                 normal = normal_map(image, normal_strength)
             if category == "item" and specular is not None and source.size != (resolution, resolution):
                 reflectance = np.asarray(specular.getchannel("R"))
@@ -162,7 +162,8 @@ def write_pack(output: str | Path, *, pack: str = "landscape", seed: int = 0,
                 specular = _specular_map(image)
             base = f"assets/minecraft/textures/{category}/{name}"
             entries[f"{base}.png"] = _png(image)
-            entries[f"{base}_n.png"] = _png(normal)
+            if normal is not None:
+                entries[f"{base}_n.png"] = _png(normal)
             if specular is not None:
                 entries[f"{base}_s.png"] = _png(specular)
     output = Path(output)

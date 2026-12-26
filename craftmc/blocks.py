@@ -147,6 +147,46 @@ def _sandstone(rng: np.random.Generator, top: bool) -> Image.Image:
     return image
 
 
+def _snow(rng: np.random.Generator, powder: bool = False) -> Image.Image:
+    image = _surface(rng, (221, 233, 239) if powder else (229, 237, 240), 5)
+    _flecks(image, rng, [(207, 224, 233), (242, 247, 247), (225, 237, 242)], 55 if powder else 38, (1, 3))
+    return image
+
+
+def _snowy_side(rng: np.random.Generator) -> Image.Image:
+    image = _earth(rng, (121, 86, 60), (91, 61, 43), (148, 107, 74))
+    draw = ImageDraw.Draw(image)
+    heights = rng.integers(8, 13, _SIZE // 2).repeat(2)
+    for x, height in enumerate(heights):
+        draw.line((x, 0, x, int(height)), fill=(229, 237, 240))
+        draw.point((x, int(height)), fill=(198, 216, 222))
+    return image
+
+
+def _ice(rng: np.random.Generator, kind: str, cracks: int = 0) -> Image.Image:
+    colors = {
+        "ice": ((139, 194, 225), (184, 222, 239), (104, 166, 207)),
+        "packed_ice": ((137, 190, 218), (190, 224, 235), (103, 158, 196)),
+        "blue_ice": ((72, 150, 201), (135, 204, 230), (49, 117, 177)),
+    }
+    base, light, dark = colors[kind]
+    image = _surface(rng, base, 5)
+    draw = ImageDraw.Draw(image)
+    # Broad, broken frozen facets remain legible in the downsampled pack.
+    for _ in range(12):
+        x, y = (int(v) for v in rng.integers(-3, 32, 2))
+        length = int(rng.integers(4, 10))
+        draw.line((x, y, x + length, y - length // 2), fill=light, width=2)
+        draw.line((x + 1, y + 2, x + length - 1, y - length // 2 + 2), fill=dark)
+    for _ in range(cracks):
+        x, y = (int(v) for v in rng.integers(2, 28, 2))
+        draw.line((x, y, x + 3, y + 3, x + 2, y + 7, x + 5, y + 10), fill=dark, width=1)
+        draw.line((x + 1, y, x + 4, y + 3), fill=light, width=1)
+    if kind == "ice":
+        image.putalpha(170)
+    return image
+
+
 def _grass(rng: np.random.Generator) -> Image.Image:
     image = _surface(rng, (191, 191, 191), 15)
     _flecks(image, rng, [(152, 152, 152), (216, 216, 216), (176, 176, 176)], 160, (1, 3))
@@ -222,6 +262,57 @@ def _leaves(rng: np.random.Generator) -> Image.Image:
         pixels[best_y, best_x] = stamp[sy, sx]
 
     # Neutral RGB under transparent pixels avoids dark fringes on resampling.
+    visible = pixels[:, :, 3] != 0
+    pixels[~visible, :3] = pixels[visible, :3].mean(axis=0).astype(np.uint8)
+    return Image.fromarray(pixels, "RGBA")
+
+
+def _cherry_leaves(rng: np.random.Generator) -> Image.Image:
+    """Layer pink foliage and individual flowers into a flowering canopy."""
+    pixels = np.zeros((_SIZE, _SIZE, 4), dtype=np.uint8)
+    foliage = ((183, 112, 139), (199, 125, 151), (211, 139, 164),
+               (222, 154, 176), (230, 166, 186))
+
+    # Broad, offset foliage tufts form a different silhouette from the green
+    # leaves. Wrap each stamp so the canopy joins cleanly at tile boundaries.
+    for _ in range(54):
+        width = int(rng.integers(5, 9))
+        height = int(rng.integers(4, 7))
+        leaf = Image.new("RGBA", (width, height))
+        draw = ImageDraw.Draw(leaf)
+        color = foliage[int(rng.integers(len(foliage)))]
+        draw.polygon([(0, height // 2), (1, 1), (width // 2, 0),
+                      (width - 2, 1), (width - 1, height // 2),
+                      (width - 2, height - 1), (2, height - 1)],
+                     fill=(*color, 255))
+        draw.line((2, 1, width - 3, 1),
+                  fill=(min(color[0] + 14, 255), color[1] + 14, color[2] + 14, 255))
+        stamp = np.asarray(leaf)
+        sy, sx = np.nonzero(stamp[:, :, 3])
+        best_score = -1.0
+        for _ in range(5):
+            x, y = (int(v) for v in rng.integers(0, _SIZE, 2))
+            xs, ys = (sx + x) % _SIZE, (sy + y) % _SIZE
+            score = np.count_nonzero(pixels[ys, xs, 3] == 0) + rng.uniform(0, 3)
+            if score > best_score:
+                best_score = score
+                best_x, best_y = xs, ys
+        pixels[best_y, best_x] = stamp[sy, sx]
+
+    # Four rounded petals and a darker center read as blossoms even after the
+    # master is reduced to 16x. Jittered placement spreads them over the crown.
+    for row in range(4):
+        for column in range(row % 2, 4, 2):
+            x = (column * 8 + int(rng.integers(1, 7))) % _SIZE
+            y = (row * 8 + int(rng.integers(1, 7))) % _SIZE
+            petal = (249, 205, 216, 255) if rng.integers(2) else (255, 216, 224, 255)
+            for dx, dy in ((-1, -2), (0, -2), (1, -2), (0, -1),
+                           (-2, -1), (-2, 0), (-2, 1), (-1, 0),
+                           (2, -1), (2, 0), (2, 1), (1, 0),
+                           (0, 1), (-1, 2), (0, 2), (1, 2)):
+                pixels[(y + dy) % _SIZE, (x + dx) % _SIZE] = petal
+            pixels[y, x] = (205, 116, 143, 255)
+
     visible = pixels[:, :, 3] != 0
     pixels[~visible, :3] = pixels[visible, :3].mean(axis=0).astype(np.uint8)
     return Image.fromarray(pixels, "RGBA")
@@ -329,8 +420,8 @@ def _adjust(image: Image.Image, saturation: float, contrast: float, brightness: 
     return rgb
 
 
-def _tile_edges(image: Image.Image, vertical: bool = True) -> Image.Image:
-    """Blend a narrow border across repeat seams, retaining binary cutouts."""
+def _tile_edges(image: Image.Image, vertical: bool = True, binary_alpha: bool = True) -> Image.Image:
+    """Blend a narrow border across repeat seams, retaining cutout or translucent alpha."""
     pixels = np.asarray(image, dtype=np.float32).copy()
     for axis in ((1, 0) if vertical else (1,)):
         for distance in range(3):
@@ -347,7 +438,7 @@ def _tile_edges(image: Image.Image, vertical: bool = True) -> Image.Image:
             pixels[tuple(first)] = a * (1 - weight) + b * weight
             pixels[tuple(last)] = b * (1 - weight) + a * weight
     pixels = np.uint8(np.clip(np.rint(pixels), 0, 255))
-    if image.mode == "RGBA":
+    if image.mode == "RGBA" and binary_alpha:
         pixels[:, :, 3] = np.where(pixels[:, :, 3] >= 128, 255, 0)
         pixels[pixels[:, :, 3] == 0, :3] = 0
     return Image.fromarray(pixels, image.mode)
@@ -395,11 +486,19 @@ def generate_blocks(seed: int, saturation: float, contrast: float, brightness: f
         "gravel": ((133, 127, 122), (98, 94, 91), (158, 151, 144)),
         "sand": ((224, 195, 131), (202, 170, 106), (239, 215, 165)),
         "red_sand": ((190, 105, 47), (160, 83, 37), (216, 130, 60)),
-        "snow": ((225, 235, 237), (205, 219, 223), (239, 245, 244)),
         "podzol_top": ((94, 70, 45), (67, 52, 36), (125, 90, 53)),
     }
     for name, (base, dark, light) in earth.items():
         result[name] = _earth(_rng(seed, name), base, dark, light)
+    result["snow"] = _snow(_rng(seed, "snow"))
+    result["powder_snow"] = _snow(_rng(seed, "powder_snow"), powder=True)
+    result["grass_block_snow"] = _snowy_side(_rng(seed, "grass_block_snow"))
+    for name in ("ice", "packed_ice", "blue_ice"):
+        result[name] = _ice(_rng(seed, name), name)
+    for stage in range(4):
+        name = f"frosted_ice_{stage}"
+        result[name] = _ice(_rng(seed, "frosted_ice"), "ice", cracks=stage * 3)
+
     root_rng = _rng(seed, "rooted_dirt_roots")
     draw = ImageDraw.Draw(result["rooted_dirt"])
     for _ in range(13):
@@ -428,6 +527,14 @@ def generate_blocks(seed: int, saturation: float, contrast: float, brightness: f
         name = f"{species}_leaves"
         result[name] = _leaves(_rng(seed, name))
 
+    result["cherry_log"] = _log_side(
+        _rng(seed, "cherry_log"), (83, 61, 68), (59, 43, 51), (115, 82, 89)
+    )
+    result["cherry_log_top"] = _log_top(
+        _rng(seed, "cherry_log_top"), (83, 61, 68), (226, 177, 174), (192, 137, 138)
+    )
+    result["cherry_leaves"] = _cherry_leaves(_rng(seed, "cherry_leaves"))
+
     plants = {
         "short_grass": ("grass", None),
         "tall_grass_bottom": ("grass", "bottom"),
@@ -444,7 +551,11 @@ def generate_blocks(seed: int, saturation: float, contrast: float, brightness: f
         image = _adjust(image, saturation, contrast, brightness)
         # Crossed plant planes are silhouettes, not repeating block faces.
         if name not in plants:
-            image = _tile_edges(image, vertical=name not in {"grass_block_side_overlay", "podzol_side"})
+            image = _tile_edges(
+                image,
+                vertical=name not in {"grass_block_side_overlay", "podzol_side", "grass_block_snow"},
+                binary_alpha=name != "ice" and not name.startswith("frosted_ice_"),
+            )
         if name.endswith("_leaves") or name in plants:
             pixels = np.array(image)
             visible = pixels[:, :, 3] != 0

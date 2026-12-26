@@ -9,6 +9,7 @@ from PIL import Image
 
 from .blocks import generate_blocks
 from .items import generate_items
+from .particles import generate_particles
 
 # Texture entries contain a color image and, when supplied, its normal and
 # specular maps. Block normals and ore specular maps are derived at output size.
@@ -34,8 +35,12 @@ class Pack:
 
 def _landscape(seed: int, saturation: float, contrast: float, brightness: float,
                normal_strength: float) -> TextureGroups:
-    return {"block": {name: (image, None, None) for name, image in
-                      generate_blocks(seed, saturation, contrast, brightness).items()}}
+    return {
+        "block": {name: (image, None, None) for name, image in
+                  generate_blocks(seed, saturation, contrast, brightness).items()},
+        "particle": {name: (image, None, None) for name, image in
+                     generate_particles(seed, saturation, contrast, brightness).items()},
+    }
 
 
 def _tools(seed: int, saturation: float, contrast: float, brightness: float,

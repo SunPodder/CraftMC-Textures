@@ -6,7 +6,7 @@
 
 ## Packs
 
-- **Lively Landscapes** — a coordinated set of block textures with grass and foliage colors for biome-aware greenery.
+- **Lively Landscapes** — a coordinated set of terrain textures, including cherry trees, snow, and ice, with biome-aware grass and foliage colors.
 - **Tools** — matching swords, pickaxes, axes, shovels, hoes, and spears across familiar Minecraft materials.
 
 Enable either pack—or both—in Minecraft's Resource Packs menu. They are separate packs, so you can choose the look you want. Each generated pack includes 32×32 and 16×16 versions, plus a labeled preview image for each size.
