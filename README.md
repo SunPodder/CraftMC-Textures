@@ -20,7 +20,7 @@ output/tools/preview-32.png
 output/tools/preview-16.png
 ```
 
-The landscape pack contains block textures and grass and foliage biome colormaps; the tools pack contains the 30 wooden, stone, iron, golden, diamond and netherite swords, pickaxes, axes, shovels and hoes. They are separate resource packs and can be enabled together. Minecraft displays the ZIP filename as its pack title, so it can be renamed freely.
+The landscape pack contains block textures and grass and foliage biome colormaps; the tools pack contains swords, pickaxes, axes, shovels, hoes and spears in wood, stone, copper, iron, gold, diamond and netherite. Spears have separate inventory and in-hand textures. They are separate resource packs and can be enabled together. Minecraft displays the ZIP filename as its pack title, so it can be renamed freely.
 
 Each pack defines its own master resolution, currently 32×32 for both. The generator also produces each successive halved size down to 16×16. Previews use the same generated textures and resolution as their ZIP; transparent textures appear on a checkerboard. They show raw textures, not biome tint or shader lighting.
 
