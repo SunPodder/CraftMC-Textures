@@ -444,9 +444,20 @@ def _tile_edges(image: Image.Image, vertical: bool = True, binary_alpha: bool = 
     return Image.fromarray(pixels, image.mode)
 
 
-def generate_blocks(seed: int, saturation: float, contrast: float, brightness: float) -> dict[str, Image.Image]:
+def generate_blocks(seed: int, saturation: float, contrast: float, brightness: float,
+                    *, material_masks: dict[str, Image.Image] | None = None) -> dict[str, Image.Image]:
     """Generate named block textures, preserving transparency for game tinting."""
+    from .nether_terrain import generate_nether_terrain
+    from .nether_resources import generate_nether_resources
+
     result: dict[str, Image.Image] = {}
+    nether = generate_nether_terrain(seed)
+    resources, masks = generate_nether_resources(seed, nether["netherrack"])
+    result.update(nether)
+    result.update(resources)
+    if material_masks is not None:
+        material_masks.update({name: _tile_edges(mask.convert("RGB")).getchannel("R")
+                               for name, mask in masks.items()})
 
     stones = {
         "stone": ((125, 125, 122), (105, 105, 103), (145, 145, 141)),
@@ -553,7 +564,8 @@ def generate_blocks(seed: int, saturation: float, contrast: float, brightness: f
         if name not in plants:
             image = _tile_edges(
                 image,
-                vertical=name not in {"grass_block_side_overlay", "podzol_side", "grass_block_snow"},
+                vertical=name not in {"grass_block_side_overlay", "podzol_side", "grass_block_snow",
+                                      "crimson_nylium_side", "warped_nylium_side"},
                 binary_alpha=name != "ice" and not name.startswith("frosted_ice_"),
             )
         if name.endswith("_leaves") or name in plants:

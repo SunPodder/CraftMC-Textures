@@ -158,6 +158,8 @@ def write_pack(output: str | Path, *, pack: str = "landscape", seed: int = 0,
                 pixels[..., 0] = np.where(visible, np.where(blade_coverage >= handle_coverage, 235, 35), 0)
                 pixels[..., 3] = 255
                 specular = Image.fromarray(pixels, "RGBA")
+            if category == "block" and specular is not None and specular.size != (resolution, resolution):
+                specular = specular.resize((resolution, resolution), Image.Resampling.NEAREST)
             if category == "block" and name.endswith("_ore") and specular is None:
                 specular = _specular_map(image)
             base = f"assets/minecraft/textures/{category}/{name}"
