@@ -6,10 +6,12 @@
 
 ## Packs
 
-- **Lively Landscapes** — a coordinated set of terrain textures, including Nether landscapes and ores, cherry trees, snow, and ice, with biome-aware grass and foliage colors.
+- **Overworld Terrain** — terrain textures including cherry trees, snow, and ice, with biome-aware grass and foliage colors.
+- **Nether Terrain** — textures for the Nether's landscapes.
+- **Ores** — coordinated Overworld and Nether ore and mineral textures.
 - **Tools** — matching swords, pickaxes, axes, shovels, hoes, and spears across familiar Minecraft materials.
 
-Enable either pack—or both—in Minecraft's Resource Packs menu. They are separate packs, so you can choose the look you want. Each generated pack includes 32×32 and 16×16 versions, plus a labeled preview image for each size.
+Enable any combination in Minecraft's Resource Packs menu. Each generated pack includes 32×32 and 16×16 versions, plus a labeled preview image for each size.
 
 ## Build the packs locally
 
@@ -22,7 +24,7 @@ uv sync --locked
 uv run --locked python -m craftmc
 ```
 
-The command generates every registered pack at 32×32 and 16×16, along with labeled previews, under `output/`. For example, the landscape ZIPs are in `output/landscape/` and the tool ZIPs are in `output/tools/`. Re-running the command replaces those generated files.
+The command generates every registered pack at 32×32 and 16×16, along with labeled previews, under `output/`. The terrain ZIPs are in `output/overworld/` and `output/nether/`, the ore ZIPs are in `output/ores/`, and the tool ZIPs are in `output/tools/`. Re-running the command replaces those generated files.
 
 Alternatively, install with Python's pip and run the generator:
 

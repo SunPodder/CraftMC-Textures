@@ -5,7 +5,7 @@ description: Add a deterministic Minecraft resource pack to the registry and sha
 
 # Create a resource pack
 
-Read `AGENTS.md`, `craftmc/registry.py`, `craftmc/packaging.py`, `craftmc/preview.py`, and the relevant generators before editing. Use the block-texture skill for individual landscape block assets.
+Read `AGENTS.md`, `craftmc/registry.py`, `craftmc/packaging.py`, `craftmc/preview.py`, and the relevant generators before editing. Use the block-texture skill for individual terrain and ore assets.
 
 ## Define and register the pack
 

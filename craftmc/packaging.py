@@ -10,6 +10,7 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 import numpy as np
 from PIL import Image, ImageDraw
 
+from .ores import BOULDER_ORES, BOULDER_VARIANTS
 from .registry import TextureGroups, get_pack
 
 
@@ -64,6 +65,30 @@ def normal_map(image: Image.Image, strength: float) -> Image.Image:
     result[..., 3] = np.where(visible, np.rint(height * 255), 0).astype(np.uint8)
     result[~visible, 0:2] = 128
     return Image.fromarray(result, "RGBA")
+
+
+def _ore_normal(image: Image.Image, specular: Image.Image, strength: float) -> Image.Image:
+    """Give mineral facets strong relief while keeping host rock understated."""
+    mineral = np.asarray(specular.getchannel("R")) > 100
+    luminance = np.asarray(image.convert("L"), dtype=np.float32)
+    height = 72 + luminance * 0.12
+    if mineral.any():
+        values = luminance[mineral]
+        spread = float(values.max() - values.min())
+        facets = (luminance - values.min()) / spread if spread else np.zeros_like(luminance)
+        height[mineral] = 145 + facets[mineral] * 100
+    normal = np.array(normal_map(Image.fromarray(np.rint(height).astype(np.uint8), "L"), strength))
+    # Keep mineral boundaries from imposing cliffs on the surrounding rock.
+    normal[..., :2][~mineral] = np.clip(normal[..., :2][~mineral], 116, 140)
+    if mineral.any() and strength:
+        # Discrete plane orientations keep flat-coloured facet interiors distinct.
+        bands = np.minimum((facets * 4).astype(np.int32), 3)
+        tilts = np.array([[-0.32, 0.24], [0.24, 0.20], [-0.20, -0.28], [0.30, -0.24]])
+        slopes = tilts[bands[mineral]] * strength
+        length = np.sqrt(np.sum(slopes * slopes, axis=1) + 1)
+        normal[..., :2][mineral] = np.rint((0.5 + slopes / length[:, None] * 0.5) * 255).astype(np.uint8)
+    normal[..., 3] = 255
+    return Image.fromarray(normal, "RGBA")
 
 
 def _specular_map(image: Image.Image) -> Image.Image:
@@ -122,7 +147,7 @@ def _colormap(kind: str) -> Image.Image:
     return Image.fromarray(np.rint(colors).astype(np.uint8), "RGB")
 
 
-def write_pack(output: str | Path, *, pack: str = "landscape", seed: int = 0,
+def write_pack(output: str | Path, *, pack: str = "overworld", seed: int = 0,
                saturation: float = 1.0, contrast: float = 1.0, brightness: float = 1.0,
                normal_strength: float = 1.0, resolution: int | None = None,
                groups: TextureGroups | None = None) -> Path:
@@ -140,12 +165,37 @@ def write_pack(output: str | Path, *, pack: str = "landscape", seed: int = 0,
     if definition.colormaps:
         for kind in ("grass", "foliage"):
             entries[f"assets/minecraft/textures/colormap/{kind}.png"] = _png(_colormap(kind))
+    block_textures = groups.get("block", {})
+    for ore in BOULDER_ORES:
+        if not all(f"{ore}_{i}" in block_textures for i in range(BOULDER_VARIANTS)):
+            continue
+        variants = [{"model": f"minecraft:block/{ore}_{i}", "weight": 1}
+                    for i in range(BOULDER_VARIANTS)]
+        entries[f"assets/minecraft/blockstates/{ore}.json"] = json.dumps(
+            {"variants": {"": variants}}, separators=(",", ":")).encode() + b"\n"
+        for i in range(BOULDER_VARIANTS):
+            model = {"parent": "minecraft:block/cube_all",
+                     "textures": {"all": f"minecraft:block/{ore}_{i}"}}
+            entries[f"assets/minecraft/models/block/{ore}_{i}.json"] = json.dumps(
+                model, separators=(",", ":")).encode() + b"\n"
     for category, textures in sorted(groups.items()):
         for name, (source, normal, specular) in sorted(textures.items()):
             if source.size != (definition.master_resolution, definition.master_resolution):
                 raise ValueError(f"{category}/{name} does not match the {pack} master resolution")
             image = _resize_texture(source, resolution, name=name, cutout=category == "item")
-            if category != "particle" and (normal is None or source.size != (resolution, resolution)):
+            if pack == "ores" and category == "block" and specular is not None:
+                if specular.size != (resolution, resolution):
+                    specular = specular.resize((resolution, resolution), Image.Resampling.NEAREST)
+                    pixels = np.array(specular)
+                    mineral = pixels[..., 0] > 100
+                    pixels[..., 0][mineral] = 125
+                    luminance = np.asarray(image.convert("L"))
+                    if mineral.any() and luminance[mineral].max() > luminance[mineral].min():
+                        candidates = np.flatnonzero(mineral & (luminance == luminance[mineral].max()))
+                        pixels[..., 0].flat[candidates[:2]] = 240
+                    specular = Image.fromarray(pixels, "RGBA")
+                normal = _ore_normal(image, specular, normal_strength)
+            elif category != "particle" and (normal is None or source.size != (resolution, resolution)):
                 normal = normal_map(image, normal_strength)
             if category == "item" and specular is not None and source.size != (resolution, resolution):
                 reflectance = np.asarray(specular.getchannel("R"))

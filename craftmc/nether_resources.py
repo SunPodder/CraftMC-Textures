@@ -109,25 +109,18 @@ def _glowstone(seed: int) -> tuple[Image.Image, Image.Image]:
     return image, mask
 
 
-def generate_nether_resources(seed: int, netherrack: Image.Image) -> tuple[dict[str, Image.Image], dict[str, Image.Image]]:
-    """Return RGB textures and binary L masks for ore minerals and glowstone cells.
-
-    All images are 32x32. Ore masks and glowstone emission masks are drawn
-    alongside their textures; ancient debris uses full-texture reflectance.
-    """
+def generate_nether_ores(seed: int, netherrack: Image.Image) -> tuple[dict[str, Image.Image], dict[str, Image.Image]]:
+    """Return Nether ore masters and their mineral masks."""
     quartz, quartz_mask = _ore(seed, "nether_quartz_ore", netherrack, True)
     gold, gold_mask = _ore(seed, "nether_gold_ore", netherrack, False)
-    glowstone, glowstone_mask = _glowstone(seed)
     textures = {
         "nether_quartz_ore": quartz,
         "nether_gold_ore": gold,
         "ancient_debris_side": _debris(seed, False),
         "ancient_debris_top": _debris(seed, True),
-        "glowstone": glowstone,
     }
     masks = {
         "nether_quartz_ore": quartz_mask,
         "nether_gold_ore": gold_mask,
-        "glowstone": glowstone_mask,
     }
     return textures, masks
